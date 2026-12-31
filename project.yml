@@ -35,7 +35,12 @@ targets:
           NSAllowsLocalNetworking: true
     preBuildScripts:
       - name: Generate alternate app icons
-        script: swift "$SRCROOT/Tools/make_alternate_icons.swift"
+        script: |
+          set -e
+          echo "::notice::ALTICON script start SRCROOT=$SRCROOT"
+          swift "$SRCROOT/Tools/make_alternate_icons.swift"
+          ls -l "$SRCROOT/RCSuperXX/Assets.xcassets/AppIconPink.appiconset" "$SRCROOT/RCSuperXX/Assets.xcassets/AppIconBlack.appiconset"
+          echo "::notice::ALTICON script done"
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.lincat.rcsuperxx
