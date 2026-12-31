@@ -7,9 +7,10 @@ let esp32URL = URL(string: "http://192.168.3.1")!
 struct ContentView: View {
     @State private var isOffline = false
     @State private var reloadToken = 0
+    @State private var showIconPicker = false
 
     var body: some View {
-        ZStack {
+        ZStack(alignment: .topTrailing) {
             Color.black.ignoresSafeArea()
 
             WebView(url: esp32URL, isOffline: $isOffline, reloadToken: reloadToken)
@@ -18,6 +19,25 @@ struct ContentView: View {
             if isOffline {
                 offlineView
             }
+
+            // 圖示切換小按鈕（右上角，不擋主要操作）
+            Button {
+                showIconPicker = true
+            } label: {
+                Image(systemName: "photo.on.rectangle.angled")
+                    .font(.system(size: 17, weight: .semibold))
+                    .foregroundColor(Color(red: 1.0, green: 0.18, blue: 0.55))
+                    .frame(width: 40, height: 40)
+                    .background(Color.black.opacity(0.55))
+                    .clipShape(Circle())
+                    .overlay(Circle().stroke(Color.white.opacity(0.25), lineWidth: 1))
+            }
+            .padding(.top, 8)
+            .padding(.trailing, 12)
+            .accessibilityLabel("更換 App 圖示")
+        }
+        .sheet(isPresented: $showIconPicker) {
+            IconPickerView()
         }
     }
 
@@ -52,6 +72,118 @@ struct ContentView: View {
         .padding(28)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Color.black)
+    }
+}
+
+/// App 圖示切換：內建三張（我的照片＝主圖示、粉紅 RC、黑底 RC），
+/// 用 iOS alternate app icons 切換；「復原預設」回到主圖示（照片）。
+struct IconPickerView: View {
+    @Environment(\.dismiss) private var dismiss
+    @State private var currentIcon: String? = UIApplication.shared.alternateIconName
+    @State private var errorMessage: String?
+
+    private let pink = Color(red: 1.0, green: 0.18, blue: 0.55)
+
+    var body: some View {
+        NavigationView {
+            List {
+                Section(header: Text("選擇 App 圖示")) {
+                    iconRow(name: nil, title: "我的照片（預設）",
+                            systemImage: "person.crop.square.fill",
+                            swatchText: nil, swatchColor: .gray)
+                    iconRow(name: "AppIconPink", title: "粉紅 RC",
+                            systemImage: nil,
+                            swatchText: "RC", swatchColor: pink)
+                    iconRow(name: "AppIconBlack", title: "黑底 RC",
+                            systemImage: nil,
+                            swatchText: "RC", swatchColor: .white)
+                }
+
+                Section {
+                    Button(role: .destructive) {
+                        setIcon(nil)
+                    } label: {
+                        Label("復原預設圖示", systemImage: "arrow.uturn.backward")
+                    }
+                    .disabled(currentIcon == nil)
+                } footer: {
+                    Text("切換時 iOS 會跳出系統提示，按確認後桌面圖示就會更換。")
+                }
+            }
+            .navigationTitle("App 圖示")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("完成") { dismiss() }
+                }
+            }
+            .alert("無法更換圖示", isPresented: Binding(
+                get: { errorMessage != nil },
+                set: { if !$0 { errorMessage = nil } }
+            )) {
+                Button("好", role: .cancel) { errorMessage = nil }
+            } message: {
+                Text(errorMessage ?? "")
+            }
+        }
+        .preferredColorScheme(.dark)
+    }
+
+    @ViewBuilder
+    private func iconRow(name: String?, title: String,
+                         systemImage: String?,
+                         swatchText: String?, swatchColor: Color) -> some View {
+        Button {
+            setIcon(name)
+        } label: {
+            HStack(spacing: 14) {
+                ZStack {
+                    RoundedRectangle(cornerRadius: 12)
+                        .fill(Color.black)
+                        .frame(width: 52, height: 52)
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 12)
+                                .stroke(pink, lineWidth: 2))
+                    if let systemImage = systemImage {
+                        Image(systemName: systemImage)
+                            .font(.system(size: 24))
+                            .foregroundColor(.white)
+                    } else if let swatchText = swatchText {
+                        Text(swatchText)
+                            .font(.system(size: 20, weight: .heavy))
+                            .foregroundColor(swatchColor)
+                    }
+                }
+
+                Text(title)
+                    .foregroundColor(.primary)
+
+                Spacer()
+
+                if currentIcon == name {
+                    Image(systemName: "checkmark")
+                        .font(.body.bold())
+                        .foregroundColor(pink)
+                }
+            }
+        }
+    }
+
+    private func setIcon(_ name: String?) {
+        guard UIApplication.shared.supportsAlternateIcons else {
+            errorMessage = "這台裝置不支援更換 App 圖示。"
+            return
+        }
+        guard currentIcon != name else { return }
+        UIApplication.shared.setAlternateIconName(name) { error in
+            DispatchQueue.main.async {
+                if let error = error {
+                    errorMessage = "更換失敗：\(error.localizedDescription)"
+                } else {
+                    currentIcon = name
+                }
+            }
+        }
     }
 }
 

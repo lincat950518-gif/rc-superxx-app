@@ -34,6 +34,20 @@
 
 登入 cookie 會保留，登入一次後不用每次重打密碼（除非 ESP32 重開或登出）。
 
+## 更換 App 圖示
+
+App 內建三張圖示可切換：**我的照片**（預設主圖示）、**粉紅 RC**、**黑底 RC**。
+
+1. 打開 App，點右上角的小按鈕（照片圖示）。
+2. 選想要的圖示；切換時 iOS 會跳系統提示，按確認後桌面圖示就會更換。
+3. 想換回照片圖示，選「我的照片（預設）」或按「復原預設圖示」。
+
+iOS 只允許切換事先打包進 App 的圖示，不能直接從相簿選照片當圖示；
+想換成別張照片，要把新照片放進
+`RCSuperXX/Assets.xcassets/AppIcon.appiconset/icon-1024.png`
+（1024×1024 PNG）後重新編譯。粉紅／黑底兩張替代圖示由
+`Tools/make_alternate_icons.swift` 在編譯時自動產生，不用手動上傳。
+
 ## 改 IP / 熱點名稱
 
 - IP：改 `RCSuperXX/ContentView.swift` 第一行的 `esp32URL`。
@@ -44,7 +58,8 @@
 
 - `project.yml`：XcodeGen 專案描述（Bundle ID `com.lincat.rcsuperxx`，iOS 15+）
 - `RCSuperXX/`：SwiftUI App 原始碼、Info.plist、圖示 asset
-- `Tools/make_icon.swift`：CI 裡產生 1024 圖示（黑底粉紅 RC）
-- `.github/workflows/build-ipa.yml`：macos-14 編譯未簽名 IPA 並上傳 artifact
+- `Tools/make_icon.swift`：產生 1024 圖示（黑底粉紅 RC，備用）
+- `Tools/make_alternate_icons.swift`：編譯時產生粉紅／黑底兩張替代圖示
+- `.github/workflows/build-ipa.yml`：macos-15-intel 編譯未簽名 IPA 並上傳 artifact
 
 本 App 不含任何密碼；管理者與遠端查看密碼只存在 ESP32 與使用者手上。
