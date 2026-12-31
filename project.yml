@@ -33,23 +33,9 @@ targets:
         NSLocalNetworkUsageDescription: "RC SuperXX 需要連到 ESP32 熱點的本機網路（192.168.3.1）來顯示控制介面。"
         NSAppTransportSecurity:
           NSAllowsLocalNetworking: true
-        CFBundleIcons:
-          CFBundlePrimaryIcon:
-            CFBundleIconFiles:
-              - AppIcon
-            UIPrerenderedIcon: true
-          CFBundleAlternateIcons:
-            AppIconPink:
-              CFBundleIconFiles:
-                - AppIconPink
-              UIPrerenderedIcon: true
-            AppIconBlack:
-              CFBundleIconFiles:
-                - AppIconBlack
-              UIPrerenderedIcon: true
     preBuildScripts:
       - name: Generate alternate app icons
-        script: swift Tools/make_alternate_icons.swift
+        script: swift "$SRCROOT/Tools/make_alternate_icons.swift"
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.lincat.rcsuperxx
