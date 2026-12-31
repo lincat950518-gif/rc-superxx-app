@@ -36,9 +36,15 @@ targets:
     preBuildScripts:
       - name: Generate alternate app icons
         script: |
-          set -e
           echo "::notice::ALTICON script start SRCROOT=$SRCROOT"
-          swift "$SRCROOT/Tools/make_alternate_icons.swift"
+          out=$(swift "$SRCROOT/Tools/make_alternate_icons.swift" 2>&1)
+          code=$?
+          echo "$out"
+          if [ $code -ne 0 ]; then
+            msg=$(printf %s "$out" | tr '\n' ' ' | cut -c1-800)
+            echo "::error::ALTICON swift failed code=$code $msg"
+            exit $code
+          fi
           ls -l "$SRCROOT/RCSuperXX/Assets.xcassets/AppIconPink.appiconset" "$SRCROOT/RCSuperXX/Assets.xcassets/AppIconBlack.appiconset"
           echo "::notice::ALTICON script done"
     settings:
