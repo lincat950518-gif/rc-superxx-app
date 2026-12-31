@@ -37,7 +37,7 @@ targets:
       - name: Generate alternate app icons
         script: |
           echo "::notice::ALTICON script start SRCROOT=$SRCROOT"
-          out=$(swift "$SRCROOT/Tools/make_alternate_icons.swift" 2>&1)
+          out=$(SDKROOT=macosx swift "$SRCROOT/Tools/make_alternate_icons.swift" 2>&1)
           code=$?
           echo "$out"
           if [ $code -ne 0 ]; then
