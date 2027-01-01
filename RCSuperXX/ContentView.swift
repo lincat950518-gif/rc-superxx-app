@@ -18,7 +18,8 @@ struct ContentView: View {
             Color.black.ignoresSafeArea()
 
             // WebView 在啟動動畫期間就背景預載，不等動畫結束
-            WebView(url: esp32URL, isOffline: $isOffline, reloadToken: reloadToken)
+            WebView(url: esp32URL, isOffline: $isOffline, reloadToken: reloadToken,
+                    onConnectionTimeout: { dismissSplash() })
                 .ignoresSafeArea(edges: .bottom)
 
             if isOffline && !showSplash {
@@ -382,9 +383,10 @@ struct WebView: UIViewRepresentable {
     let url: URL
     @Binding var isOffline: Bool
     var reloadToken: Int
+    var onConnectionTimeout: () -> Void = {}
 
     func makeCoordinator() -> Coordinator {
-        Coordinator(isOffline: $isOffline)
+        Coordinator(isOffline: $isOffline, onConnectionTimeout: onConnectionTimeout)
     }
 
     func makeUIView(context: Context) -> WKWebView {
@@ -410,32 +412,70 @@ struct WebView: UIViewRepresentable {
         webView.scrollView.refreshControl = refresh
         context.coordinator.webView = webView
 
-        webView.load(URLRequest(url: url))
+        context.coordinator.startLoad(webView, url: url)
         return webView
     }
 
     func updateUIView(_ webView: WKWebView, context: Context) {
+        context.coordinator.onConnectionTimeout = onConnectionTimeout
         if context.coordinator.lastReloadToken != reloadToken {
             context.coordinator.lastReloadToken = reloadToken
-            webView.load(URLRequest(url: url))
+            context.coordinator.startLoad(webView, url: url)
         }
     }
 
     final class Coordinator: NSObject, WKNavigationDelegate {
         @Binding var isOffline: Bool
+        var onConnectionTimeout: () -> Void
         weak var webView: WKWebView?
         var lastReloadToken = 0
 
-        init(isOffline: Binding<Bool>) {
+        // 連線逾時：每次開始載入啟動 10 秒計時，成功或失敗即取消；
+        // generation 防止舊計時誤觸新載入
+        private var timeoutWorkItem: DispatchWorkItem?
+        private var loadGeneration = 0
+        private let connectionTimeout: TimeInterval = 10
+
+        init(isOffline: Binding<Bool>, onConnectionTimeout: @escaping () -> Void) {
             _isOffline = isOffline
+            self.onConnectionTimeout = onConnectionTimeout
+        }
+
+        /// 開始載入並啟動 10 秒逾時計時（App 開啟、重新連線、回前景重試都走這裡）
+        func startLoad(_ webView: WKWebView, url: URL) {
+            startTimeoutTimer()
+            webView.load(URLRequest(url: url))
+        }
+
+        private func startTimeoutTimer() {
+            timeoutWorkItem?.cancel()
+            loadGeneration += 1
+            let generation = loadGeneration
+            let workItem = DispatchWorkItem { [weak self] in
+                guard let self = self, self.loadGeneration == generation else { return }
+                // 10 秒未載入完成：顯示離線頁，並結束啟動動畫讓離線頁看得到
+                self.isOffline = true
+                self.onConnectionTimeout()
+            }
+            timeoutWorkItem = workItem
+            DispatchQueue.main.asyncAfter(deadline: .now() + connectionTimeout,
+                                          execute: workItem)
+        }
+
+        private func cancelTimeoutTimer() {
+            timeoutWorkItem?.cancel()
+            timeoutWorkItem = nil
+            loadGeneration += 1
         }
 
         @objc func handleRefresh(_ sender: UIRefreshControl) {
+            startTimeoutTimer()
             webView?.reload()
             sender.endRefreshing()
         }
 
         func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+            cancelTimeoutTimer()
             isOffline = false
         }
 
@@ -444,7 +484,9 @@ struct WebView: UIViewRepresentable {
                      withError error: Error) {
             // 使用者取消載入不算離線
             if (error as NSError).code != NSURLErrorCancelled {
+                cancelTimeoutTimer()
                 isOffline = true
+                onConnectionTimeout()
             }
         }
 
@@ -452,7 +494,9 @@ struct WebView: UIViewRepresentable {
                      didFail navigation: WKNavigation!,
                      withError error: Error) {
             if (error as NSError).code != NSURLErrorCancelled {
+                cancelTimeoutTimer()
                 isOffline = true
+                onConnectionTimeout()
             }
         }
     }
