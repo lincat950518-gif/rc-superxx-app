@@ -27,8 +27,8 @@ targets:
       path: RCSuperXX/Info.plist
       properties:
         CFBundleDisplayName: RC SuperXX
-        CFBundleShortVersionString: "1.6"
-        CFBundleVersion: "9"
+        CFBundleShortVersionString: "1.7"
+        CFBundleVersion: "10"
         LSRequiresIPhoneOS: true
         LSApplicationQueriesSchemes:
           - App-prefs
@@ -134,7 +134,7 @@ targets:
         ENABLE_USER_SCRIPT_SANDBOXING: "NO"
         TARGETED_DEVICE_FAMILY: "1,2"
         SWIFT_VERSION: "5.0"
-        MARKETING_VERSION: "1.6"
-        CURRENT_PROJECT_VERSION: "9"
+        MARKETING_VERSION: "1.7"
+        CURRENT_PROJECT_VERSION: "10"
         CODE_SIGNING_ALLOWED: "NO"
         CODE_SIGNING_REQUIRED: "NO"

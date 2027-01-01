@@ -225,6 +225,7 @@ struct IconPickerView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var currentIcon: String? = UIApplication.shared.alternateIconName
     @AppStorage("splashStyle") private var splashStyle = "video"
+    @AppStorage("splashSound") private var splashSound = true  // 啟動動畫聲音，預設開
     @State private var errorMessage: String?
 
     private let pink = Color(red: 1.0, green: 0.18, blue: 0.55)
@@ -251,6 +252,20 @@ struct IconPickerView: View {
                               systemImage: "sparkles")
                     splashRow(style: "dance", title: "跳舞影片動畫",
                               systemImage: "video.fill")
+                }
+
+                Section(header: Text("啟動動畫聲音")) {
+                    Toggle(isOn: $splashSound) {
+                        HStack(spacing: 14) {
+                            Image(systemName: splashSound ? "speaker.wave.2.fill" : "speaker.slash.fill")
+                                .font(.system(size: 22))
+                                .foregroundColor(pink)
+                                .frame(width: 52, height: 52)
+                            Text(splashSound ? "聲音：開" : "聲音：關")
+                                .foregroundColor(.primary)
+                        }
+                    }
+                    .tint(pink)
                 }
 
                 Section {
@@ -443,7 +458,7 @@ struct WebView: UIViewRepresentable {
     }
 }
 
-/// 影片啟動動畫：播放 bundle 內的 launch.mp4（靜音、正方形置中、白底），
+/// 影片啟動動畫：播放 bundle 內的 launch.mp4（聲音依開關、正方形置中、白底），
 /// 播完或由 ContentView 約 3 秒後淡出；點一下可跳過。影片缺失時退回標誌動畫。
 struct VideoSplashView: View {
     var onFinish: () -> Void
@@ -462,7 +477,7 @@ struct VideoSplashView: View {
     }
 }
 
-/// 跳舞影片啟動動畫：播放 bundle 內的 launch2.mp4（靜音、直式全螢幕、
+/// 跳舞影片啟動動畫：播放 bundle 內的 launch2.mp4（聲音依開關、直式全螢幕、
 /// 黑底、完整顯示不裁切），整支播完淡出；點一下可跳過。影片缺失時退回標誌動畫。
 struct DanceSplashView: View {
     var onFinish: () -> Void
@@ -498,9 +513,17 @@ struct VideoPlayerView: UIViewRepresentable {
     func makeUIView(context: Context) -> PlayerUIView {
         let view = PlayerUIView()
         view.backgroundColor = backgroundColor
+        // 聲音開關（選單設定，預設開）：開＝播放原聲，靜音鍵開啟也出聲；
+        // 關＝靜音播放
+        let soundOn = UserDefaults.standard.object(forKey: "splashSound") as? Bool ?? true
+        if soundOn {
+            try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .moviePlayback)
+            try? AVAudioSession.sharedInstance().setActive(true)
+        }
         let item = AVPlayerItem(url: url)
         let player = AVPlayer(playerItem: item)
-        player.isMuted = true
+        player.isMuted = !soundOn
+        player.volume = 1.0
         player.actionAtItemEnd = .pause
         view.playerLayer.player = player
         view.playerLayer.videoGravity = .resizeAspect
@@ -511,6 +534,12 @@ struct VideoPlayerView: UIViewRepresentable {
     }
 
     func updateUIView(_ uiView: PlayerUIView, context: Context) {}
+
+    static func dismantleUIView(_ uiView: PlayerUIView, coordinator: Coordinator) {
+        // 點按跳過或淡出移除時停播並釋放音訊工作階段
+        coordinator.player?.pause()
+        try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+    }
 
     final class PlayerUIView: UIView {
         override class var layerClass: AnyClass { AVPlayerLayer.self }
