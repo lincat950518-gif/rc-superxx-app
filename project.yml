@@ -30,6 +30,8 @@ targets:
         CFBundleShortVersionString: "1.6"
         CFBundleVersion: "9"
         LSRequiresIPhoneOS: true
+        LSApplicationQueriesSchemes:
+          - App-prefs
         UILaunchScreen: {}
         UIApplicationSceneManifest:
           UIApplicationSupportsMultipleScenes: false

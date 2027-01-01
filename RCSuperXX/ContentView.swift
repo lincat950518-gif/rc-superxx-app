@@ -6,6 +6,7 @@ import AVFoundation
 let esp32URL = URL(string: "http://192.168.3.1")!
 
 struct ContentView: View {
+    @Environment(\.scenePhase) private var scenePhase
     @State private var isOffline = false
     @State private var reloadToken = 0
     @State private var showIconPicker = false
@@ -72,6 +73,25 @@ struct ContentView: View {
         .sheet(isPresented: $showIconPicker) {
             IconPickerView()
         }
+        .onChange(of: scenePhase) { phase in
+            // 從 Wi-Fi 設定回到 App 時自動重試連線，連上自動進入介面
+            if phase == .active && isOffline {
+                reloadToken += 1
+            }
+        }
+    }
+
+    /// 開啟 iOS Wi-Fi 設定頁；失敗時退回開啟本 App 的設定頁。
+    private func openWiFiSettings() {
+        if let url = URL(string: "App-prefs:root=WIFI") {
+            UIApplication.shared.open(url, options: [:]) { success in
+                if !success, let fallback = URL(string: UIApplication.openSettingsURLString) {
+                    UIApplication.shared.open(fallback)
+                }
+            }
+        } else if let fallback = URL(string: UIApplication.openSettingsURLString) {
+            UIApplication.shared.open(fallback)
+        }
     }
 
     private func dismissSplash() {
@@ -92,9 +112,21 @@ struct ContentView: View {
                 .font(.title2.bold())
                 .foregroundColor(.white)
 
-            Text("請先到 iPhone「設定 → Wi-Fi」\n連上 ESP32 熱點 RC SuperXX-7E57\n再回來按重新連線。")
+            Text("請先連上 ESP32 熱點 RC SuperXX-7E57\n按下方按鈕前往 Wi-Fi 設定連接\n連好後回到 App 會自動重新連線。")
                 .multilineTextAlignment(.center)
                 .foregroundColor(.gray)
+
+            Button {
+                openWiFiSettings()
+            } label: {
+                Text("前往 Wi-Fi 設定")
+                    .font(.headline)
+                    .foregroundColor(.white)
+                    .padding(.horizontal, 36)
+                    .padding(.vertical, 14)
+                    .background(Color(red: 1.0, green: 0.18, blue: 0.55))
+                    .cornerRadius(14)
+            }
 
             Button {
                 isOffline = false
@@ -102,11 +134,12 @@ struct ContentView: View {
             } label: {
                 Text("重新連線")
                     .font(.headline)
-                    .foregroundColor(.white)
+                    .foregroundColor(Color(red: 1.0, green: 0.18, blue: 0.55))
                     .padding(.horizontal, 36)
                     .padding(.vertical, 14)
-                    .background(Color(red: 1.0, green: 0.18, blue: 0.55))
-                    .cornerRadius(14)
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 14)
+                            .stroke(Color(red: 1.0, green: 0.18, blue: 0.55), lineWidth: 1.5))
             }
         }
         .padding(28)

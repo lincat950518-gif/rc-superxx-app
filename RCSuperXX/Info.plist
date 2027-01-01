@@ -8,6 +8,10 @@
 	<string>1.6</string>
 	<key>CFBundleVersion</key>
 	<string>9</string>
+	<key>LSApplicationQueriesSchemes</key>
+	<array>
+		<string>App-prefs</string>
+	</array>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
 	<key>NSAppTransportSecurity</key>
