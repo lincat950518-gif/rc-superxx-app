@@ -50,7 +50,7 @@ targets:
       - name: Generate app icons (standard asset catalog)
         script: |
           echo "::notice::ICON script start SRCROOT=$SRCROOT"
-          sh "$SRCROOT/Tools/make_loose_icons.sh"
+          sh "$SRCROOT/Tools/make_loose_icons.sh" || exit 1
           echo "::notice::ICON script done"
     postBuildScripts:
       - name: Verify app icons in built bundle

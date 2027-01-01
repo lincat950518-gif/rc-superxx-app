@@ -7,6 +7,8 @@
 # 在 preGenCommand（XcodeGen 掃描 sources 前）執行，pre-build 再跑一次備援，
 # 確保 actool 執行前 appiconset 內已有全部尺寸 PNG。
 set -eu
+trap 'echo "::error::ICONSCRIPT failed at line $LINENO"' ERR
+set -x
 cd "$(dirname "$0")/.."
 mkdir -p Tools/generated
 
@@ -20,13 +22,21 @@ done
 base64 -D -i Tools/app_icon.b64 -o Tools/generated/photo-1024.png
 env -u SDKROOT -u PLATFORM_NAME swift Tools/make_alternate_icons.swift
 
-# flatten 去 alpha：照片白底、粉紅/黑底黑底
-env -u SDKROOT -u PLATFORM_NAME swift Tools/flatten_png.swift \
-  Tools/generated/photo-1024.png Tools/generated/AppIcon-1024.png white
-env -u SDKROOT -u PLATFORM_NAME swift Tools/flatten_png.swift \
-  Tools/generated/AppIconPink1024.png Tools/generated/AppIconPink-1024.png black
-env -u SDKROOT -u PLATFORM_NAME swift Tools/flatten_png.swift \
-  Tools/generated/AppIconBlack1024.png Tools/generated/AppIconBlack-1024.png black
+# flatten 去 alpha：照片白底、粉紅/黑底黑底（Swift 失敗時 sips JPEG 中轉備援）
+flatten() {
+  if env -u SDKROOT -u PLATFORM_NAME swift Tools/flatten_png.swift "$1" "$2" "$3"; then
+    echo "::notice::ICONVERIFY flatten ok $2"
+  else
+    echo "::warning::ICONVERIFY swift flatten failed for $1, sips fallback"
+    sips -s format jpeg -s formatOptions 100 "$1" --out "$2.jpg" >/dev/null
+    sips -s format png "$2.jpg" --out "$2" >/dev/null
+    rm -f "$2.jpg"
+  fi
+  ls -l "$2"
+}
+flatten Tools/generated/photo-1024.png Tools/generated/AppIcon-1024.png white
+flatten Tools/generated/AppIconPink1024.png Tools/generated/AppIconPink-1024.png black
+flatten Tools/generated/AppIconBlack1024.png Tools/generated/AppIconBlack-1024.png black
 
 for name in AppIcon AppIconPink AppIconBlack; do
   src="Tools/generated/${name}-1024.png"
