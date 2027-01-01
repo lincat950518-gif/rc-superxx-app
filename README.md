@@ -63,3 +63,8 @@ iOS 只允許切換事先打包進 App 的圖示，不能直接從相簿選照�
 - `.github/workflows/build-ipa.yml`：macos-15-intel 編譯未簽名 IPA 並上傳 artifact
 
 本 App 不含任何密碼；管理者與遠端查看密碼只存在 ESP32 與使用者手上。
+
+## 啟動動畫
+
+App 開啟時先顯示約 1.35 秒啟動動畫（黑底、RC SuperXX 標誌淡入縮放＋粉紅進度掃光），
+WebView 同時在背景預載 ESP32 網頁，動畫結束平滑淡出進入介面。

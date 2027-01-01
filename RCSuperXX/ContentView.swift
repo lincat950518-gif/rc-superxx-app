@@ -8,15 +8,17 @@ struct ContentView: View {
     @State private var isOffline = false
     @State private var reloadToken = 0
     @State private var showIconPicker = false
+    @State private var showSplash = true
 
     var body: some View {
         ZStack(alignment: .topTrailing) {
             Color.black.ignoresSafeArea()
 
+            // WebView 在啟動動畫期間就背景預載，不等動畫結束
             WebView(url: esp32URL, isOffline: $isOffline, reloadToken: reloadToken)
                 .ignoresSafeArea(edges: .bottom)
 
-            if isOffline {
+            if isOffline && !showSplash {
                 offlineView
             }
 
@@ -35,6 +37,21 @@ struct ContentView: View {
             .padding(.top, 8)
             .padding(.trailing, 12)
             .accessibilityLabel("更換 App 圖示")
+            .opacity(showSplash ? 0 : 1)
+
+            if showSplash {
+                SplashView()
+                    .transition(.opacity)
+                    .zIndex(10)
+            }
+        }
+        .onAppear {
+            // 啟動動畫約 1.35 秒後平滑淡出
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.35) {
+                withAnimation(.easeOut(duration: 0.35)) {
+                    showSplash = false
+                }
+            }
         }
         .sheet(isPresented: $showIconPicker) {
             IconPickerView()
@@ -72,6 +89,77 @@ struct ContentView: View {
         .padding(28)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Color.black)
+    }
+}
+
+/// 啟動動畫：黑底，RC SuperXX 標誌淡入縮放＋粉紅進度掃光，
+/// 約 1.35 秒由 ContentView 淡出；WebView 同時在背景預載。
+struct SplashView: View {
+    @State private var appeared = false
+    @State private var pulse = false
+
+    private let pink = Color(red: 1.0, green: 0.18, blue: 0.55)
+
+    var body: some View {
+        ZStack {
+            Color.black.ignoresSafeArea()
+
+            // 粉紅光暈脈衝
+            Circle()
+                .fill(pink.opacity(0.22))
+                .frame(width: 260, height: 260)
+                .blur(radius: 60)
+                .scaleEffect(pulse ? 1.25 : 0.85)
+                .opacity(appeared ? 1 : 0)
+
+            VStack(spacing: 22) {
+                ZStack {
+                    RoundedRectangle(cornerRadius: 26)
+                        .fill(Color.black)
+                        .frame(width: 112, height: 112)
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 26)
+                                .stroke(pink, lineWidth: 3))
+                        .shadow(color: pink.opacity(0.65), radius: 22)
+                    Text("RC")
+                        .font(.system(size: 46, weight: .heavy, design: .rounded))
+                        .italic()
+                        .foregroundColor(pink)
+                }
+                .scaleEffect(appeared ? 1 : 0.6)
+
+                Text("RC SuperXX")
+                    .font(.system(size: 40, weight: .heavy, design: .rounded))
+                    .italic()
+                    .foregroundColor(.white)
+                    .scaleEffect(appeared ? 1 : 0.85)
+
+                Text("ESP32 調教系統")
+                    .font(.subheadline.bold())
+                    .foregroundColor(.gray)
+
+                // 進度掃光條
+                ZStack(alignment: .leading) {
+                    Capsule()
+                        .fill(Color.white.opacity(0.15))
+                        .frame(width: 190, height: 5)
+                    Capsule()
+                        .fill(pink)
+                        .frame(width: appeared ? 190 : 0, height: 5)
+                        .shadow(color: pink.opacity(0.8), radius: 6)
+                }
+                .padding(.top, 6)
+            }
+            .opacity(appeared ? 1 : 0)
+        }
+        .onAppear {
+            withAnimation(.spring(response: 0.65, dampingFraction: 0.72)) {
+                appeared = true
+            }
+            withAnimation(.easeInOut(duration: 0.7).repeatForever(autoreverses: true)) {
+                pulse = true
+            }
+        }
     }
 }
 
