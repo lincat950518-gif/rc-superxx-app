@@ -5,11 +5,11 @@ options:
     iOS: "15.0"
   createIntermediateGroups: true
 
-# 產生專案前先把啟動影片 base64 解碼成 mp4，XcodeGen 才會把它納入 bundle resources
+# 產生專案前先解碼啟動影片，並產生 loose PNG 圖示（不靠 actool），
+# XcodeGen 掃描 sources 時才會把圖示 PNG 納入 bundle resources
 preGenCommand: >-
   base64 -D -i Tools/launch_video.b64 -o RCSuperXX/launch.mp4 &&
-  base64 -D -i Tools/app_icon.b64 -o RCSuperXX/Assets.xcassets/AppIcon.appiconset/icon-1024.png &&
-  for px in 120 180 152 167; do sips -z $px $px RCSuperXX/Assets.xcassets/AppIcon.appiconset/icon-1024.png --out RCSuperXX/Assets.xcassets/AppIcon.appiconset/icon-$px.png >/dev/null; done
+  sh Tools/make_loose_icons.sh
 
 targets:
   RCSuperXX:
@@ -20,12 +20,13 @@ targets:
       - path: RCSuperXX
         excludes:
           - "Info.plist"
+          - "Assets.xcassets/**"
     info:
       path: RCSuperXX/Info.plist
       properties:
         CFBundleDisplayName: RC SuperXX
-        CFBundleShortVersionString: "1.1"
-        CFBundleVersion: "3"
+        CFBundleShortVersionString: "1.2"
+        CFBundleVersion: "4"
         LSRequiresIPhoneOS: true
         UILaunchScreen: {}
         UIApplicationSceneManifest:
@@ -39,57 +40,95 @@ targets:
         NSLocalNetworkUsageDescription: "RC SuperXX 需要連到 ESP32 熱點的本機網路（192.168.3.1）來顯示控制介面。"
         NSAppTransportSecurity:
           NSAllowsLocalNetworking: true
+        CFBundleIcons:
+          CFBundlePrimaryIcon:
+            CFBundleIconFiles:
+              - AppIcon60x60
+              - AppIcon76x76
+              - AppIcon83.5x83.5
+          CFBundleAlternateIcons:
+            AppIconPink:
+              CFBundleIconFiles:
+                - AppIconPink60x60
+                - AppIconPink76x76
+                - AppIconPink83.5x83.5
+            AppIconBlack:
+              CFBundleIconFiles:
+                - AppIconBlack60x60
+                - AppIconBlack76x76
+                - AppIconBlack83.5x83.5
+        CFBundleIcons~ipad:
+          CFBundlePrimaryIcon:
+            CFBundleIconFiles:
+              - AppIcon60x60
+              - AppIcon76x76
+              - AppIcon83.5x83.5
+          CFBundleAlternateIcons:
+            AppIconPink:
+              CFBundleIconFiles:
+                - AppIconPink60x60
+                - AppIconPink76x76
+                - AppIconPink83.5x83.5
+            AppIconBlack:
+              CFBundleIconFiles:
+                - AppIconBlack60x60
+                - AppIconBlack76x76
+                - AppIconBlack83.5x83.5
     preBuildScripts:
       - name: Decode launch video
         script: |
           mkdir -p "$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH"
           base64 -D -i "$SRCROOT/Tools/launch_video.b64" -o "$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH/launch.mp4"
           ls -l "$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH/launch.mp4"
-      - name: Generate alternate app icons
+      - name: Generate loose app icons
         script: |
-          echo "::notice::ALTICON script start SRCROOT=$SRCROOT"
-          out=$(env -u SDKROOT -u PLATFORM_NAME swift "$SRCROOT/Tools/make_alternate_icons.swift" 2>&1)
-          code=$?
-          echo "$out"
-          if [ $code -ne 0 ]; then
-            msg=$(printf %s "$out" | tr '\n' ' ' | cut -c1-800)
-            echo "::error::ALTICON swift failed code=$code $msg"
-            exit $code
-          fi
-          for set in AppIconPink AppIconBlack; do
-            for px in 120 180 152 167; do
-              sips -z $px $px "$SRCROOT/RCSuperXX/Assets.xcassets/$set.appiconset/icon-1024.png" --out "$SRCROOT/RCSuperXX/Assets.xcassets/$set.appiconset/icon-$px.png" >/dev/null
-            done
-          done
-          ls -l "$SRCROOT/RCSuperXX/Assets.xcassets/AppIcon.appiconset" "$SRCROOT/RCSuperXX/Assets.xcassets/AppIconPink.appiconset" "$SRCROOT/RCSuperXX/Assets.xcassets/AppIconBlack.appiconset"
-          echo "::notice::ALTICON script done"
+          echo "::notice::LOOSEICON script start SRCROOT=$SRCROOT"
+          sh "$SRCROOT/Tools/make_loose_icons.sh"
+          mkdir -p "$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH"
+          cp "$SRCROOT"/RCSuperXX/AppIcon*.png "$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH/"
+          ls -l "$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH"/AppIcon*.png
+          echo "::notice::LOOSEICON script done"
     postBuildScripts:
       - name: Verify app icons in built bundle
         script: |
           APP="$TARGET_BUILD_DIR/$WRAPPER_NAME"
           echo "::notice::ICONVERIFY app=$APP"
-          ls -l "$APP/Assets.car"
-          plutil -p "$APP/Info.plist" | grep -A 30 CFBundleIcons || true
+          ls -l "$APP" | head -n 40
+          if [ -f "$APP/Assets.car" ]; then ls -l "$APP/Assets.car"; else echo "::notice::ICONVERIFY no Assets.car (loose icons only)"; fi
+          plutil -p "$APP/Info.plist" | grep -A 40 CFBundleIcons || true
+          fail=0
           for name in AppIcon AppIconPink AppIconBlack; do
-            if plutil -p "$APP/Info.plist" | grep -q "\"$name\""; then
-              echo "::notice::ICONVERIFY $name present in Info.plist"
+            for suffix in "60x60@2x" "60x60@3x" "76x76@2x" "83.5x83.5@2x" "1024"; do
+              f="$APP/${name}${suffix}.png"
+              if [ -s "$f" ]; then
+                echo "::notice::ICONVERIFY OK ${name}${suffix}.png $(stat -f%z "$f") bytes"
+              else
+                echo "::error::ICONVERIFY MISSING ${name}${suffix}.png"
+                fail=1
+              fi
+            done
+          done
+          for name in CFBundlePrimaryIcon AppIconPink AppIconBlack; do
+            if plutil -p "$APP/Info.plist" | grep -q "$name"; then
+              echo "::notice::ICONVERIFY $name declared in Info.plist"
             else
-              echo "::error::ICONVERIFY $name MISSING from built Info.plist"
-              exit 1
+              echo "::error::ICONVERIFY $name NOT declared in Info.plist"
+              fail=1
             fi
           done
+          exit $fail
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.lincat.rcsuperxx
         PRODUCT_NAME: RCSuperXX
         INFOPLIST_FILE: RCSuperXX/Info.plist
-        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
-        ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES: "AppIconPink AppIconBlack"
-        ASSETCATALOG_COMPILER_INCLUDE_ALL_APPICON_ASSETS: "YES"
+        ASSETCATALOG_COMPILER_APPICON_NAME: ""
+        ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES: ""
+        ASSETCATALOG_COMPILER_INCLUDE_ALL_APPICON_ASSETS: "NO"
         ENABLE_USER_SCRIPT_SANDBOXING: "NO"
         TARGETED_DEVICE_FAMILY: "1,2"
         SWIFT_VERSION: "5.0"
-        MARKETING_VERSION: "1.1"
-        CURRENT_PROJECT_VERSION: "3"
+        MARKETING_VERSION: "1.2"
+        CURRENT_PROJECT_VERSION: "4"
         CODE_SIGNING_ALLOWED: "NO"
         CODE_SIGNING_REQUIRED: "NO"
