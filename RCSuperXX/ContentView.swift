@@ -10,7 +10,7 @@ struct ContentView: View {
     @State private var reloadToken = 0
     @State private var showIconPicker = false
     @State private var showSplash = true
-    @AppStorage("splashStyle") private var splashStyle = "video"  // video=影片動畫（預設）、logo=RC 標誌動畫
+    @AppStorage("splashStyle") private var splashStyle = "video"  // video=影片動畫（預設）、logo=RC 標誌動畫、dance=跳舞影片動畫
 
     var body: some View {
         ZStack(alignment: .topTrailing) {
@@ -45,6 +45,8 @@ struct ContentView: View {
                 Group {
                     if splashStyle == "video" {
                         VideoSplashView(onFinish: dismissSplash)
+                    } else if splashStyle == "dance" {
+                        DanceSplashView(onFinish: dismissSplash)
                     } else {
                         SplashView()
                     }
@@ -55,8 +57,14 @@ struct ContentView: View {
             }
         }
         .onAppear {
-            // 影片動畫約 3 秒、標誌動畫約 1.35 秒後平滑淡出
-            let duration = splashStyle == "video" ? 3.0 : 1.35
+            // 影片動畫約 3 秒、標誌動畫約 1.35 秒後平滑淡出；
+            // 跳舞影片整支播完（約 12.6 秒）由播放結束通知淡出，這裡只設 14 秒保險上限
+            let duration: Double
+            switch splashStyle {
+            case "video": duration = 3.0
+            case "dance": duration = 14.0
+            default: duration = 1.35
+            }
             DispatchQueue.main.asyncAfter(deadline: .now() + duration) {
                 dismissSplash()
             }
@@ -208,6 +216,8 @@ struct IconPickerView: View {
                               systemImage: "play.rectangle.fill")
                     splashRow(style: "logo", title: "RC 標誌動畫",
                               systemImage: "sparkles")
+                    splashRow(style: "dance", title: "跳舞影片動畫",
+                              systemImage: "video.fill")
                 }
 
                 Section {
@@ -419,9 +429,34 @@ struct VideoSplashView: View {
     }
 }
 
+/// 跳舞影片啟動動畫：播放 bundle 內的 launch2.mp4（靜音、直式全螢幕、
+/// 黑底、完整顯示不裁切），整支播完淡出；點一下可跳過。影片缺失時退回標誌動畫。
+struct DanceSplashView: View {
+    var onFinish: () -> Void
+
+    var body: some View {
+        ZStack {
+            Color.black.ignoresSafeArea()
+            if let url = Bundle.main.url(forResource: "launch2", withExtension: "mp4") {
+                VideoPlayerView(url: url, onFinish: onFinish,
+                                backgroundColor: .black)
+                    .ignoresSafeArea()
+            } else {
+                SplashView()
+                    .onAppear {
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 1.35) {
+                            onFinish()
+                        }
+                    }
+            }
+        }
+    }
+}
+
 struct VideoPlayerView: UIViewRepresentable {
     let url: URL
     var onFinish: () -> Void
+    var backgroundColor: UIColor = .white
 
     func makeCoordinator() -> Coordinator {
         Coordinator(onFinish: onFinish)
@@ -429,7 +464,7 @@ struct VideoPlayerView: UIViewRepresentable {
 
     func makeUIView(context: Context) -> PlayerUIView {
         let view = PlayerUIView()
-        view.backgroundColor = .white
+        view.backgroundColor = backgroundColor
         let item = AVPlayerItem(url: url)
         let player = AVPlayer(playerItem: item)
         player.isMuted = true
