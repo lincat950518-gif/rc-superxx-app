@@ -5,10 +5,10 @@ options:
     iOS: "15.0"
   createIntermediateGroups: true
 
-# 產生專案前先解碼啟動影片，並產生雙保險圖示：
-# asset catalog 三個 appiconset 全部尺寸（actool -> Assets.car）
-# + loose PNG（LooseAppIcon*.png -> .app 根目錄）。
-# 必須在 XcodeGen 掃描 sources 前產生好，actool 與 resources 才納得進去
+# 產生專案前先解碼啟動影片，並產生標準完整版圖示：
+# 三個 appiconset 補齊全部 iOS 尺寸、無 alpha，只靠 actool
+# 產生 Assets.car 與 CFBundleIcons 宣告（零手寫、無 loose PNG）。
+# 必須在 XcodeGen 掃描 sources 前產生好，actool 才納得進去
 preGenCommand: >-
   base64 -D -i Tools/launch_video.b64 -o RCSuperXX/launch.mp4 &&
   sh Tools/make_loose_icons.sh
@@ -26,8 +26,8 @@ targets:
       path: RCSuperXX/Info.plist
       properties:
         CFBundleDisplayName: RC SuperXX
-        CFBundleShortVersionString: "1.3"
-        CFBundleVersion: "6"
+        CFBundleShortVersionString: "1.4"
+        CFBundleVersion: "7"
         LSRequiresIPhoneOS: true
         UILaunchScreen: {}
         UIApplicationSceneManifest:
@@ -41,60 +41,17 @@ targets:
         NSLocalNetworkUsageDescription: "RC SuperXX 需要連到 ESP32 熱點的本機網路（192.168.3.1）來顯示控制介面。"
         NSAppTransportSecurity:
           NSAllowsLocalNetworking: true
-        CFBundleIcons:
-          CFBundlePrimaryIcon:
-            CFBundleIconName: AppIcon
-            CFBundleIconFiles:
-              - LooseAppIcon60x60
-              - LooseAppIcon76x76
-              - LooseAppIcon83.5x83.5
-          CFBundleAlternateIcons:
-            AppIconPink:
-              CFBundleIconName: AppIconPink
-              CFBundleIconFiles:
-                - LooseAppIconPink60x60
-                - LooseAppIconPink76x76
-                - LooseAppIconPink83.5x83.5
-            AppIconBlack:
-              CFBundleIconName: AppIconBlack
-              CFBundleIconFiles:
-                - LooseAppIconBlack60x60
-                - LooseAppIconBlack76x76
-                - LooseAppIconBlack83.5x83.5
-        CFBundleIcons~ipad:
-          CFBundlePrimaryIcon:
-            CFBundleIconName: AppIcon
-            CFBundleIconFiles:
-              - LooseAppIcon60x60
-              - LooseAppIcon76x76
-              - LooseAppIcon83.5x83.5
-          CFBundleAlternateIcons:
-            AppIconPink:
-              CFBundleIconName: AppIconPink
-              CFBundleIconFiles:
-                - LooseAppIconPink60x60
-                - LooseAppIconPink76x76
-                - LooseAppIconPink83.5x83.5
-            AppIconBlack:
-              CFBundleIconName: AppIconBlack
-              CFBundleIconFiles:
-                - LooseAppIconBlack60x60
-                - LooseAppIconBlack76x76
-                - LooseAppIconBlack83.5x83.5
     preBuildScripts:
       - name: Decode launch video
         script: |
           mkdir -p "$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH"
           base64 -D -i "$SRCROOT/Tools/launch_video.b64" -o "$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH/launch.mp4"
           ls -l "$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH/launch.mp4"
-      - name: Generate app icons (asset catalog + loose)
+      - name: Generate app icons (standard asset catalog)
         script: |
-          echo "::notice::LOOSEICON script start SRCROOT=$SRCROOT"
+          echo "::notice::ICON script start SRCROOT=$SRCROOT"
           sh "$SRCROOT/Tools/make_loose_icons.sh"
-          mkdir -p "$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH"
-          cp "$SRCROOT"/RCSuperXX/LooseAppIcon*.png "$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH/"
-          ls -l "$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH"/LooseAppIcon*.png
-          echo "::notice::LOOSEICON script done"
+          echo "::notice::ICON script done"
     postBuildScripts:
       - name: Verify app icons in built bundle
         script: |
@@ -115,6 +72,8 @@ targets:
                   fail=1
                 fi
               done
+              # 每個 appiconset 應有完整尺寸數量（18 個 entry 對應的 rendition）
+              grep -c '"Name" : "AppIcon' /tmp/assets_info.json || true
             else
               echo "::notice::ICONVERIFY assetutil unavailable, fallback strings check"
               cat /tmp/assets_info.err || true
@@ -131,45 +90,34 @@ targets:
             echo "::error::ICONVERIFY Assets.car MISSING or empty"
             fail=1
           fi
-          # 2) loose PNG 15 檔必須在 bundle 根目錄
-          for name in LooseAppIcon LooseAppIconPink LooseAppIconBlack; do
-            for suffix in "60x60@2x" "60x60@3x" "76x76@2x" "83.5x83.5@2x" "1024"; do
-              f="$APP/${name}${suffix}.png"
-              if [ -s "$f" ]; then
-                echo "::notice::ICONVERIFY OK ${name}${suffix}.png $(stat -f%z "$f") bytes"
-              else
-                echo "::error::ICONVERIFY MISSING ${name}${suffix}.png"
-                fail=1
-              fi
-            done
-          done
-          # 3) built Info.plist 宣告：CFBundleIconName 三格都要在
-          plutil -p "$APP/Info.plist" | grep -A 60 CFBundleIcons || true
+          # 2) built Info.plist：actool 產生的 CFBundleIconName 三格都要在
+          plutil -p "$APP/Info.plist" | grep -A 40 CFBundleIcons || true
           for name in AppIcon AppIconPink AppIconBlack; do
             if plutil -p "$APP/Info.plist" | grep -q "\"CFBundleIconName\" => \"$name\""; then
-              echo "::notice::ICONVERIFY CFBundleIconName $name declared"
+              echo "::notice::ICONVERIFY CFBundleIconName $name declared by actool"
             else
               echo "::error::ICONVERIFY CFBundleIconName $name NOT declared"
               fail=1
             fi
           done
-          if plutil -p "$APP/Info.plist" | grep -q "LooseAppIcon"; then
-            echo "::notice::ICONVERIFY CFBundleIconFiles loose declarations retained"
-          else
-            echo "::notice::ICONVERIFY CFBundleIconFiles replaced by actool partial plist (IconName/Assets.car path is primary)"
-          fi
-          # 4) hash 對應：主圖示=照片、粉紅/黑底不是照片且彼此不同（防錯位）
-          base64 -D -i "$SRCROOT/Tools/app_icon.b64" -o /tmp/expected_photo.png
+          # 3) hash 對應：主圖示=flatten 後照片、粉紅/黑底不是照片且彼此不同
+          base64 -D -i "$SRCROOT/Tools/app_icon.b64" -o /tmp/expected_photo_raw.png
+          env -u SDKROOT -u PLATFORM_NAME swift "$SRCROOT/Tools/flatten_png.swift" /tmp/expected_photo_raw.png /tmp/expected_photo.png white
           photo_hash=$(shasum -a 256 /tmp/expected_photo.png | cut -d' ' -f1)
-          main_hash=$(shasum -a 256 "$APP/LooseAppIcon1024.png" | cut -d' ' -f1)
-          pink_hash=$(shasum -a 256 "$APP/LooseAppIconPink1024.png" | cut -d' ' -f1)
-          black_hash=$(shasum -a 256 "$APP/LooseAppIconBlack1024.png" | cut -d' ' -f1)
           catalog_main_hash=$(shasum -a 256 "$SRCROOT/RCSuperXX/Assets.xcassets/AppIcon.appiconset/icon-1024.png" | cut -d' ' -f1)
           catalog_pink_hash=$(shasum -a 256 "$SRCROOT/RCSuperXX/Assets.xcassets/AppIconPink.appiconset/icon-1024.png" | cut -d' ' -f1)
           catalog_black_hash=$(shasum -a 256 "$SRCROOT/RCSuperXX/Assets.xcassets/AppIconBlack.appiconset/icon-1024.png" | cut -d' ' -f1)
-          echo "::notice::ICONVERIFY hash photo=$photo_hash loose_main=$main_hash loose_pink=$pink_hash loose_black=$black_hash catalog_main=$catalog_main_hash catalog_pink=$catalog_pink_hash catalog_black=$catalog_black_hash"
-          if [ "$main_hash" = "$photo_hash" ] && [ "$catalog_main_hash" = "$photo_hash" ]; then echo "::notice::ICONVERIFY main icon IS user photo (loose+catalog)"; else echo "::error::ICONVERIFY main icon is NOT user photo"; fail=1; fi
-          if [ "$pink_hash" != "$photo_hash" ] && [ "$black_hash" != "$photo_hash" ] && [ "$pink_hash" != "$black_hash" ] && [ "$catalog_pink_hash" = "$pink_hash" ] && [ "$catalog_black_hash" = "$black_hash" ]; then echo "::notice::ICONVERIFY pink/black distinct, not photo, loose=catalog"; else echo "::error::ICONVERIFY alternate icon mapping shifted"; fail=1; fi
+          echo "::notice::ICONVERIFY hash photo=$photo_hash catalog_main=$catalog_main_hash catalog_pink=$catalog_pink_hash catalog_black=$catalog_black_hash"
+          if [ "$catalog_main_hash" = "$photo_hash" ]; then echo "::notice::ICONVERIFY main icon IS user photo"; else echo "::error::ICONVERIFY main icon is NOT user photo"; fail=1; fi
+          if [ "$catalog_pink_hash" != "$photo_hash" ] && [ "$catalog_black_hash" != "$photo_hash" ] && [ "$catalog_pink_hash" != "$catalog_black_hash" ]; then echo "::notice::ICONVERIFY pink/black distinct, not photo"; else echo "::error::ICONVERIFY alternate icon mapping shifted"; fail=1; fi
+          # 4) appiconset 全部尺寸檔案存在（13 個 px 檔 x 3 組）
+          for name in AppIcon AppIconPink AppIconBlack; do
+            for px in 20 29 40 58 60 76 80 87 120 152 167 180 1024; do
+              f="$SRCROOT/RCSuperXX/Assets.xcassets/${name}.appiconset/icon-${px}.png"
+              if [ ! -s "$f" ]; then echo "::error::ICONVERIFY missing $f"; fail=1; fi
+            done
+          done
+          echo "::notice::ICONVERIFY all appiconset size files present"
           exit $fail
     settings:
       base:
@@ -182,7 +130,7 @@ targets:
         ENABLE_USER_SCRIPT_SANDBOXING: "NO"
         TARGETED_DEVICE_FAMILY: "1,2"
         SWIFT_VERSION: "5.0"
-        MARKETING_VERSION: "1.3"
-        CURRENT_PROJECT_VERSION: "6"
+        MARKETING_VERSION: "1.4"
+        CURRENT_PROJECT_VERSION: "7"
         CODE_SIGNING_ALLOWED: "NO"
         CODE_SIGNING_REQUIRED: "NO"

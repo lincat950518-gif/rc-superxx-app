@@ -47,7 +47,7 @@ iOS 只允許切換事先打包進 App 的圖示，不能直接從相簿選照�
 `RCSuperXX/Assets.xcassets/AppIcon.appiconset/icon-1024.png`
 （1024×1024 PNG）後重新編譯。粉紅／黑底兩張替代圖示由
 `Tools/make_alternate_icons.swift` 在編譯時自動產生，不用手動上傳。
-圖示採雙保險打包：asset catalog（Assets.car）＋ loose PNG（LooseAppIcon*.png）同時進 App，編譯時會驗證三張圖示都在且對應正確。
+圖示採標準 asset catalog 打包（三個 appiconset 補齊全部 iOS 尺寸、無 alpha），由 actool 產生 Assets.car 與宣告；編譯時會驗證三張圖示都在且對應正確。
 
 ## 改 IP / 熱點名稱
 

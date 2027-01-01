@@ -1,40 +1,51 @@
 #!/bin/sh
-# v1.3 雙保險圖示產生：
-# 1) Asset catalog：把三張圖示的全部尺寸 PNG 填進
-#    Assets.xcassets/{AppIcon,AppIconPink,AppIconBlack}.appiconset/
-#    （Contents.json 傳統多尺寸，檔名 icon-120/180/152/167/1024.png），
-#    actool 編成 Assets.car 並產生 CFBundleIconName 宣告。
-# 2) Loose PNG：同時在 RCSuperXX/ 產生 LooseAppIcon*.png，
-#    複製進 .app 根目錄，Info.plist CFBundleIconFiles 指向這些檔案。
-#    loose 檔名加 Loose 前綴，避免與 actool 自己輸出的
-#    AppIcon60x60@2x.png 等同名造成 Multiple commands produce 衝突。
+# v1.4 標準完整版圖示產生（只走 asset catalog，零手寫宣告、無 loose PNG）：
+# 三個 appiconset 補齊全部 iOS 尺寸
+# （iPhone 20/29/40/60、iPad 20/29/40/76/83.5、1024 marketing），
+# 全部 PNG 無 alpha（flatten）、sRGB、非 interlaced，
+# 由 actool 編成 Assets.car 並自行產生 CFBundleIcons 宣告。
 # 在 preGenCommand（XcodeGen 掃描 sources 前）執行，pre-build 再跑一次備援，
 # 確保 actool 執行前 appiconset 內已有全部尺寸 PNG。
 set -eu
 cd "$(dirname "$0")/.."
+mkdir -p Tools/generated
 
-# 主圖示：使用者照片
-base64 -D -i Tools/app_icon.b64 -o RCSuperXX/LooseAppIcon1024.png
-# 替代圖示：粉紅 RC / 黑底 RC（Swift 產生 AppIconPink1024.png / AppIconBlack1024.png）
+# 清掉舊版 loose PNG 與手動上傳的未引用 PNG，避免被當 resource 或干擾 actool
+rm -f RCSuperXX/LooseAppIcon*.png RCSuperXX/AppIcon*.png
+for name in AppIcon AppIconPink AppIconBlack; do
+  rm -f "RCSuperXX/Assets.xcassets/${name}.appiconset"/*.png
+done
+
+# 主圖示來源：使用者照片（base64）；替代圖示：粉紅 RC / 黑底 RC（Swift 產生）
+base64 -D -i Tools/app_icon.b64 -o Tools/generated/photo-1024.png
 env -u SDKROOT -u PLATFORM_NAME swift Tools/make_alternate_icons.swift
-cp RCSuperXX/AppIconPink1024.png RCSuperXX/LooseAppIconPink1024.png
-cp RCSuperXX/AppIconBlack1024.png RCSuperXX/LooseAppIconBlack1024.png
+
+# flatten 去 alpha：照片白底、粉紅/黑底黑底
+env -u SDKROOT -u PLATFORM_NAME swift Tools/flatten_png.swift \
+  Tools/generated/photo-1024.png Tools/generated/AppIcon-1024.png white
+env -u SDKROOT -u PLATFORM_NAME swift Tools/flatten_png.swift \
+  Tools/generated/AppIconPink1024.png Tools/generated/AppIconPink-1024.png black
+env -u SDKROOT -u PLATFORM_NAME swift Tools/flatten_png.swift \
+  Tools/generated/AppIconBlack1024.png Tools/generated/AppIconBlack-1024.png black
 
 for name in AppIcon AppIconPink AppIconBlack; do
-  src="RCSuperXX/Loose${name}1024.png"
-  # loose PNG 各尺寸
-  sips -z 120 120 "$src" --out "RCSuperXX/Loose${name}60x60@2x.png" >/dev/null
-  sips -z 180 180 "$src" --out "RCSuperXX/Loose${name}60x60@3x.png" >/dev/null
-  sips -z 152 152 "$src" --out "RCSuperXX/Loose${name}76x76@2x.png" >/dev/null
-  sips -z 167 167 "$src" --out "RCSuperXX/Loose${name}83.5x83.5@2x.png" >/dev/null
-  # asset catalog appiconset 各尺寸（檔名對應 Contents.json）
+  src="Tools/generated/${name}-1024.png"
   set_dir="RCSuperXX/Assets.xcassets/${name}.appiconset"
   mkdir -p "$set_dir"
   cp "$src" "$set_dir/icon-1024.png"
-  sips -z 120 120 "$src" --out "$set_dir/icon-120.png" >/dev/null
-  sips -z 180 180 "$src" --out "$set_dir/icon-180.png" >/dev/null
-  sips -z 152 152 "$src" --out "$set_dir/icon-152.png" >/dev/null
-  sips -z 167 167 "$src" --out "$set_dir/icon-167.png" >/dev/null
+  for px in 20 29 40 58 60 76 80 87 120 152 167 180; do
+    sips -z "$px" "$px" "$src" --out "$set_dir/icon-${px}.png" >/dev/null
+  done
+  # 驗證每張尺寸正確且無 alpha
+  for px in 20 29 40 58 60 76 80 87 120 152 167 180 1024; do
+    f="$set_dir/icon-${px}.png"
+    w=$(sips -g pixelWidth "$f" | awk '/pixelWidth/{print $2}')
+    a=$(sips -g hasAlpha "$f" | awk '/hasAlpha/{print $2}')
+    if [ "$w" != "$px" ] || [ "$a" != "no" ]; then
+      echo "::error::ICONVERIFY $f width=$w expected=$px hasAlpha=$a"
+      exit 1
+    fi
+  done
+  echo "::notice::ICONVERIFY ${name}.appiconset complete sizes, no alpha"
   ls -l "$set_dir"
 done
-ls -l RCSuperXX/LooseAppIcon*.png

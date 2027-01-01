@@ -66,6 +66,6 @@ func makeIcon(textColor: NSColor, accent: NSColor, to relativePath: String) {
 }
 
 makeIcon(textColor: pink, accent: pink,
-         to: "RCSuperXX/AppIconPink1024.png")
+         to: "Tools/generated/AppIconPink1024.png")
 makeIcon(textColor: .white, accent: pink,
-         to: "RCSuperXX/AppIconBlack1024.png")
+         to: "Tools/generated/AppIconBlack1024.png")
