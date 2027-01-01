@@ -24,7 +24,10 @@ env -u SDKROOT -u PLATFORM_NAME swift Tools/make_alternate_icons.swift
 
 # flatten 去 alpha：照片白底、粉紅/黑底黑底（Swift 失敗時 sips JPEG 中轉備援）
 flatten() {
-  if env -u SDKROOT -u PLATFORM_NAME swift Tools/flatten_png.swift "$1" "$2" "$3"; then
+  if [ "$(sips -g hasAlpha "$1" | awk '/hasAlpha/{print $2}')" = "no" ]; then
+    cp "$1" "$2"
+    echo "::notice::ICONVERIFY no alpha, copied as-is $2"
+  elif env -u SDKROOT -u PLATFORM_NAME swift Tools/flatten_png.swift "$1" "$2" "$3"; then
     echo "::notice::ICONVERIFY flatten ok $2"
   else
     echo "::warning::ICONVERIFY swift flatten failed for $1, sips fallback"

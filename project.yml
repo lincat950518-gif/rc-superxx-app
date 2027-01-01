@@ -102,7 +102,7 @@ targets:
           done
           # 3) hash 對應：主圖示=flatten 後照片、粉紅/黑底不是照片且彼此不同
           base64 -D -i "$SRCROOT/Tools/app_icon.b64" -o /tmp/expected_photo_raw.png
-          env -u SDKROOT -u PLATFORM_NAME swift "$SRCROOT/Tools/flatten_png.swift" /tmp/expected_photo_raw.png /tmp/expected_photo.png white
+          if [ "$(sips -g hasAlpha /tmp/expected_photo_raw.png | awk '/hasAlpha/{print $2}')" = "no" ]; then cp /tmp/expected_photo_raw.png /tmp/expected_photo.png; else sips -s format jpeg -s formatOptions 100 /tmp/expected_photo_raw.png --out /tmp/expected_photo.jpg >/dev/null && sips -s format png /tmp/expected_photo.jpg --out /tmp/expected_photo.png >/dev/null; fi
           photo_hash=$(shasum -a 256 /tmp/expected_photo.png | cut -d' ' -f1)
           catalog_main_hash=$(shasum -a 256 "$SRCROOT/RCSuperXX/Assets.xcassets/AppIcon.appiconset/icon-1024.png" | cut -d' ' -f1)
           catalog_pink_hash=$(shasum -a 256 "$SRCROOT/RCSuperXX/Assets.xcassets/AppIconPink.appiconset/icon-1024.png" | cut -d' ' -f1)
