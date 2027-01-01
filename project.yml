@@ -6,7 +6,10 @@ options:
   createIntermediateGroups: true
 
 # 產生專案前先把啟動影片 base64 解碼成 mp4，XcodeGen 才會把它納入 bundle resources
-preGenCommand: base64 -D -i Tools/launch_video.b64 -o RCSuperXX/launch.mp4 && base64 -D -i Tools/app_icon.b64 -o RCSuperXX/Assets.xcassets/AppIcon.appiconset/icon-1024.png
+preGenCommand: >-
+  base64 -D -i Tools/launch_video.b64 -o RCSuperXX/launch.mp4 &&
+  base64 -D -i Tools/app_icon.b64 -o RCSuperXX/Assets.xcassets/AppIcon.appiconset/icon-1024.png &&
+  for px in 120 180 152 167; do sips -z $px $px RCSuperXX/Assets.xcassets/AppIcon.appiconset/icon-1024.png --out RCSuperXX/Assets.xcassets/AppIcon.appiconset/icon-$px.png >/dev/null; done
 
 targets:
   RCSuperXX:
@@ -21,8 +24,8 @@ targets:
       path: RCSuperXX/Info.plist
       properties:
         CFBundleDisplayName: RC SuperXX
-        CFBundleShortVersionString: "1.0"
-        CFBundleVersion: "2"
+        CFBundleShortVersionString: "1.1"
+        CFBundleVersion: "3"
         LSRequiresIPhoneOS: true
         UILaunchScreen: {}
         UIApplicationSceneManifest:
@@ -53,8 +56,28 @@ targets:
             echo "::error::ALTICON swift failed code=$code $msg"
             exit $code
           fi
-          ls -l "$SRCROOT/RCSuperXX/Assets.xcassets/AppIconPink.appiconset" "$SRCROOT/RCSuperXX/Assets.xcassets/AppIconBlack.appiconset"
+          for set in AppIconPink AppIconBlack; do
+            for px in 120 180 152 167; do
+              sips -z $px $px "$SRCROOT/RCSuperXX/Assets.xcassets/$set.appiconset/icon-1024.png" --out "$SRCROOT/RCSuperXX/Assets.xcassets/$set.appiconset/icon-$px.png" >/dev/null
+            done
+          done
+          ls -l "$SRCROOT/RCSuperXX/Assets.xcassets/AppIcon.appiconset" "$SRCROOT/RCSuperXX/Assets.xcassets/AppIconPink.appiconset" "$SRCROOT/RCSuperXX/Assets.xcassets/AppIconBlack.appiconset"
           echo "::notice::ALTICON script done"
+    postBuildScripts:
+      - name: Verify app icons in built bundle
+        script: |
+          APP="$TARGET_BUILD_DIR/$WRAPPER_NAME"
+          echo "::notice::ICONVERIFY app=$APP"
+          ls -l "$APP/Assets.car"
+          plutil -p "$APP/Info.plist" | grep -A 30 CFBundleIcons || true
+          for name in AppIcon AppIconPink AppIconBlack; do
+            if plutil -p "$APP/Info.plist" | grep -q "\"$name\""; then
+              echo "::notice::ICONVERIFY $name present in Info.plist"
+            else
+              echo "::error::ICONVERIFY $name MISSING from built Info.plist"
+              exit 1
+            fi
+          done
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.lincat.rcsuperxx
@@ -66,7 +89,7 @@ targets:
         ENABLE_USER_SCRIPT_SANDBOXING: "NO"
         TARGETED_DEVICE_FAMILY: "1,2"
         SWIFT_VERSION: "5.0"
-        MARKETING_VERSION: "1.0"
-        CURRENT_PROJECT_VERSION: "2"
+        MARKETING_VERSION: "1.1"
+        CURRENT_PROJECT_VERSION: "3"
         CODE_SIGNING_ALLOWED: "NO"
         CODE_SIGNING_REQUIRED: "NO"
