@@ -26,7 +26,7 @@ targets:
       properties:
         CFBundleDisplayName: RC SuperXX
         CFBundleShortVersionString: "1.2"
-        CFBundleVersion: "4"
+        CFBundleVersion: "5"
         LSRequiresIPhoneOS: true
         UILaunchScreen: {}
         UIApplicationSceneManifest:
@@ -116,6 +116,15 @@ targets:
               fail=1
             fi
           done
+          # 證明主圖示=照片、粉紅/黑底不是照片且彼此不同（防對應錯位）
+          base64 -D -i "$SRCROOT/Tools/app_icon.b64" -o /tmp/expected_photo.png
+          photo_hash=$(shasum -a 256 /tmp/expected_photo.png | cut -d' ' -f1)
+          main_hash=$(shasum -a 256 "$APP/AppIcon1024.png" | cut -d' ' -f1)
+          pink_hash=$(shasum -a 256 "$APP/AppIconPink1024.png" | cut -d' ' -f1)
+          black_hash=$(shasum -a 256 "$APP/AppIconBlack1024.png" | cut -d' ' -f1)
+          echo "::notice::ICONVERIFY hash photo=$photo_hash main=$main_hash pink=$pink_hash black=$black_hash"
+          if [ "$main_hash" = "$photo_hash" ]; then echo "::notice::ICONVERIFY main icon IS user photo"; else echo "::error::ICONVERIFY main icon is NOT user photo"; fail=1; fi
+          if [ "$pink_hash" != "$photo_hash" ] && [ "$black_hash" != "$photo_hash" ] && [ "$pink_hash" != "$black_hash" ]; then echo "::notice::ICONVERIFY pink/black distinct and not photo"; else echo "::error::ICONVERIFY alternate icon mapping shifted"; fail=1; fi
           exit $fail
     settings:
       base:
@@ -129,6 +138,6 @@ targets:
         TARGETED_DEVICE_FAMILY: "1,2"
         SWIFT_VERSION: "5.0"
         MARKETING_VERSION: "1.2"
-        CURRENT_PROJECT_VERSION: "4"
+        CURRENT_PROJECT_VERSION: "5"
         CODE_SIGNING_ALLOWED: "NO"
         CODE_SIGNING_REQUIRED: "NO"
