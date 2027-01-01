@@ -57,7 +57,7 @@ iOS 只允許切換事先打包進 App 的圖示，不能直接從相簿選照�
 
 ## 專案結構
 
-- `project.yml`：XcodeGen 專案描述（Bundle ID `com.lincat.rcsuperxx`，iOS 15+）
+- `project.yml`：XcodeGen 專案描述（Bundle ID `com.lincat.rcsuperxx2`，iOS 15+）
 - `RCSuperXX/`：SwiftUI App 原始碼、Info.plist、圖示 asset
 - `Tools/make_icon.swift`：產生 1024 圖示（黑底粉紅 RC，備用）
 - `Tools/make_alternate_icons.swift`：編譯時產生粉紅／黑底兩張替代圖示

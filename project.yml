@@ -26,8 +26,8 @@ targets:
       path: RCSuperXX/Info.plist
       properties:
         CFBundleDisplayName: RC SuperXX
-        CFBundleShortVersionString: "1.4"
-        CFBundleVersion: "7"
+        CFBundleShortVersionString: "1.5"
+        CFBundleVersion: "8"
         LSRequiresIPhoneOS: true
         UILaunchScreen: {}
         UIApplicationSceneManifest:
@@ -121,7 +121,7 @@ targets:
           exit $fail
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.lincat.rcsuperxx
+        PRODUCT_BUNDLE_IDENTIFIER: com.lincat.rcsuperxx2
         PRODUCT_NAME: RCSuperXX
         INFOPLIST_FILE: RCSuperXX/Info.plist
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
@@ -130,7 +130,7 @@ targets:
         ENABLE_USER_SCRIPT_SANDBOXING: "NO"
         TARGETED_DEVICE_FAMILY: "1,2"
         SWIFT_VERSION: "5.0"
-        MARKETING_VERSION: "1.4"
-        CURRENT_PROJECT_VERSION: "7"
+        MARKETING_VERSION: "1.5"
+        CURRENT_PROJECT_VERSION: "8"
         CODE_SIGNING_ALLOWED: "NO"
         CODE_SIGNING_REQUIRED: "NO"
