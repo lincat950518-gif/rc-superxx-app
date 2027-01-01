@@ -5,6 +5,9 @@ options:
     iOS: "15.0"
   createIntermediateGroups: true
 
+# 產生專案前先把啟動影片 base64 解碼成 mp4，XcodeGen 才會把它納入 bundle resources
+preGenCommand: base64 -D -i Tools/launch_video.b64 -o RCSuperXX/launch.mp4
+
 targets:
   RCSuperXX:
     type: application
@@ -34,6 +37,11 @@ targets:
         NSAppTransportSecurity:
           NSAllowsLocalNetworking: true
     preBuildScripts:
+      - name: Decode launch video
+        script: |
+          mkdir -p "$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH"
+          base64 -D -i "$SRCROOT/Tools/launch_video.b64" -o "$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH/launch.mp4"
+          ls -l "$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH/launch.mp4"
       - name: Generate alternate app icons
         script: |
           echo "::notice::ALTICON script start SRCROOT=$SRCROOT"

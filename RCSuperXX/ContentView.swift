@@ -1,5 +1,6 @@
 import SwiftUI
 import WebKit
+import AVFoundation
 
 /// ESP32 熱點網頁位址。要改 IP 就改這一行。
 let esp32URL = URL(string: "http://192.168.3.1")!
@@ -9,6 +10,7 @@ struct ContentView: View {
     @State private var reloadToken = 0
     @State private var showIconPicker = false
     @State private var showSplash = true
+    @AppStorage("splashStyle") private var splashStyle = "video"  // video=影片動畫（預設）、logo=RC 標誌動畫
 
     var body: some View {
         ZStack(alignment: .topTrailing) {
@@ -40,21 +42,34 @@ struct ContentView: View {
             .opacity(showSplash ? 0 : 1)
 
             if showSplash {
-                SplashView()
-                    .transition(.opacity)
-                    .zIndex(10)
+                Group {
+                    if splashStyle == "video" {
+                        VideoSplashView(onFinish: dismissSplash)
+                    } else {
+                        SplashView()
+                    }
+                }
+                .transition(.opacity)
+                .zIndex(10)
+                .onTapGesture { dismissSplash() }  // 點一下跳過
             }
         }
         .onAppear {
-            // 啟動動畫約 1.35 秒後平滑淡出
-            DispatchQueue.main.asyncAfter(deadline: .now() + 1.35) {
-                withAnimation(.easeOut(duration: 0.35)) {
-                    showSplash = false
-                }
+            // 影片動畫約 3 秒、標誌動畫約 1.35 秒後平滑淡出
+            let duration = splashStyle == "video" ? 3.0 : 1.35
+            DispatchQueue.main.asyncAfter(deadline: .now() + duration) {
+                dismissSplash()
             }
         }
         .sheet(isPresented: $showIconPicker) {
             IconPickerView()
+        }
+    }
+
+    private func dismissSplash() {
+        guard showSplash else { return }
+        withAnimation(.easeOut(duration: 0.35)) {
+            showSplash = false
         }
     }
 
@@ -168,6 +183,7 @@ struct SplashView: View {
 struct IconPickerView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var currentIcon: String? = UIApplication.shared.alternateIconName
+    @AppStorage("splashStyle") private var splashStyle = "video"
     @State private var errorMessage: String?
 
     private let pink = Color(red: 1.0, green: 0.18, blue: 0.55)
@@ -185,6 +201,13 @@ struct IconPickerView: View {
                     iconRow(name: "AppIconBlack", title: "黑底 RC",
                             systemImage: nil,
                             swatchText: "RC", swatchColor: .white)
+                }
+
+                Section(header: Text("啟動動畫")) {
+                    splashRow(style: "video", title: "影片動畫",
+                              systemImage: "play.rectangle.fill")
+                    splashRow(style: "logo", title: "RC 標誌動畫",
+                              systemImage: "sparkles")
                 }
 
                 Section {
@@ -249,6 +272,28 @@ struct IconPickerView: View {
                 Spacer()
 
                 if currentIcon == name {
+                    Image(systemName: "checkmark")
+                        .font(.body.bold())
+                        .foregroundColor(pink)
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func splashRow(style: String, title: String, systemImage: String) -> some View {
+        Button {
+            splashStyle = style
+        } label: {
+            HStack(spacing: 14) {
+                Image(systemName: systemImage)
+                    .font(.system(size: 22))
+                    .foregroundColor(pink)
+                    .frame(width: 52, height: 52)
+                Text(title)
+                    .foregroundColor(.primary)
+                Spacer()
+                if splashStyle == style {
                     Image(systemName: "checkmark")
                         .font(.body.bold())
                         .foregroundColor(pink)
@@ -350,6 +395,80 @@ struct WebView: UIViewRepresentable {
                      withError error: Error) {
             if (error as NSError).code != NSURLErrorCancelled {
                 isOffline = true
+            }
+        }
+    }
+}
+
+/// 影片啟動動畫：播放 bundle 內的 launch.mp4（靜音、正方形置中、白底），
+/// 播完或由 ContentView 約 3 秒後淡出；點一下可跳過。影片缺失時退回標誌動畫。
+struct VideoSplashView: View {
+    var onFinish: () -> Void
+
+    var body: some View {
+        ZStack {
+            Color.white.ignoresSafeArea()
+            if let url = Bundle.main.url(forResource: "launch", withExtension: "mp4") {
+                VideoPlayerView(url: url, onFinish: onFinish)
+                    .aspectRatio(1, contentMode: .fit)
+                    .frame(maxWidth: .infinity)
+            } else {
+                SplashView()
+            }
+        }
+    }
+}
+
+struct VideoPlayerView: UIViewRepresentable {
+    let url: URL
+    var onFinish: () -> Void
+
+    func makeCoordinator() -> Coordinator {
+        Coordinator(onFinish: onFinish)
+    }
+
+    func makeUIView(context: Context) -> PlayerUIView {
+        let view = PlayerUIView()
+        view.backgroundColor = .white
+        let item = AVPlayerItem(url: url)
+        let player = AVPlayer(playerItem: item)
+        player.isMuted = true
+        player.actionAtItemEnd = .pause
+        view.playerLayer.player = player
+        view.playerLayer.videoGravity = .resizeAspect
+        context.coordinator.player = player
+        context.coordinator.observeEnd(item: item)
+        player.play()
+        return view
+    }
+
+    func updateUIView(_ uiView: PlayerUIView, context: Context) {}
+
+    final class PlayerUIView: UIView {
+        override class var layerClass: AnyClass { AVPlayerLayer.self }
+        var playerLayer: AVPlayerLayer { layer as! AVPlayerLayer }
+    }
+
+    final class Coordinator: NSObject {
+        var player: AVPlayer?
+        var onFinish: () -> Void
+        private var observer: NSObjectProtocol?
+
+        init(onFinish: @escaping () -> Void) {
+            self.onFinish = onFinish
+        }
+
+        func observeEnd(item: AVPlayerItem) {
+            observer = NotificationCenter.default.addObserver(
+                forName: .AVPlayerItemDidPlayToEndTime,
+                object: item, queue: .main) { [weak self] _ in
+                self?.onFinish()
+            }
+        }
+
+        deinit {
+            if let observer = observer {
+                NotificationCenter.default.removeObserver(observer)
             }
         }
     }
